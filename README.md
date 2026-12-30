@@ -4,6 +4,13 @@ A simple VST3 metronome plugin written in Rust (1.93+) on
 [nice-plug](https://codeberg.org/RustAudio/nice-plug) — no JUCE. Builds and
 runs on Linux and Windows.
 
+MetroFour is an instrument-style plugin (stereo output, no audio or MIDI
+input) that generates clicks synced to the host transport: a higher
+accented click on beat 1 of every bar and a lower click on every other
+beat, for any time signature (3/4, 7/8, 6/8, …). It is meant to sit inside
+a host such as spaph and follow its tempo and play/stop state, with a
+minimal editor for the meter and click volumes.
+
 ## Behaviour
 
 - Instrument-style plugin: stereo output, no audio/MIDI input.
@@ -52,8 +59,21 @@ cargo vendor vendor
 # re-add the source replacement snippet printed by cargo vendor
 ```
 
-On Windows the same commands produce `metrofour.vst3` with a
-`x86_64-windows` payload.
+### Building the `.vst3` package
+
+Cargo has no built-in VST3 bundle target: a plain `cargo build` produces
+only the raw shared library (`libmetrofour.so` / `metrofour.dll`). A
+`.vst3` is a bundle *directory* — that library under
+`Contents/x86_64-linux/` (or `Contents/x86_64-windows/` on Windows) plus a
+`moduleinfo.json` — and assembling it is the bundler's job. Hence the
+xtask command above: `cargo xtask bundle metrofour --release` builds the
+library and packages it into `target/bundled/metrofour.vst3` (our xtask
+wrapper also writes the `moduleinfo.json`). The alternative is nice-plug's
+standalone `cargo-nice-plug` binary (`cargo nice-plug bundle metrofour
+--release`), which does the same packaging; this project uses the xtask
+variant so nothing needs installing. On Windows the same commands produce
+`metrofour.vst3` with an `x86_64-windows` payload, and GitHub Actions
+(`.github/workflows/build.yml`) builds both OS bundles on every push.
 
 ## Use in spaph
 

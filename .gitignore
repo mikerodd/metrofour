@@ -2,3 +2,6 @@
 /.cargo-home
 /vendor
 /crates/xtask/target
+# Emacs autosave/lock files
+\#*#
+.#*
