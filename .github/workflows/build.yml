@@ -52,23 +52,15 @@ jobs:
         run: cargo test -p metrofour
       - name: Bundle VST3
         run: cargo xtask bundle metrofour --release
-      # Zip the bundle directory first (as spaph's CI does): uploading the
-      # .vst3 directory directly would flatten its Contents/ layout.
-      - name: Package bundle (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          (cd target/bundled && zip -r "../../metrofour-${{ matrix.os }}.vst3.zip" metrofour.vst3)
-      - name: Package bundle (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          powershell -Command "Compress-Archive -Path 'target/bundled/metrofour.vst3' -DestinationPath 'metrofour-${{ matrix.os }}.vst3.zip' -Force"
-      # archive: false downloads the zip itself instead of wrapping it in another zip.
+      # Upload the bundle directory itself (default archive mode). Do NOT
+      # pre-zip: upload-artifact@v7 unpacks zip inputs when archive:false,
+      # and Compress-Archive's backslash entries get mangled in that
+      # process (observed truncated entry names on the v0.1.0 run). The
+      # release job re-zips per platform with python zipfile instead.
       - uses: actions/upload-artifact@v7
         with:
           name: metrofour-${{ matrix.os }}
-          path: metrofour-${{ matrix.os }}.vst3.zip
-          archive: false
+          path: target/bundled/*.vst3
           if-no-files-found: error
 
   # Tag pushes only: package the CI artifacts as a draft GitHub Release.
@@ -84,22 +76,40 @@ jobs:
     permissions:
       contents: write
     steps:
-      # merge-multiple: our upload-artifact@v7 + archive:false uploads take
-      # the zip filename as the artifact name, so without merging the
-      # download lands in artifacts/<zip-name>/… directories. Merging puts
-      # both zip files directly under artifacts/.
+      # Both artifacts contain metrofour.vst3/Contents/…; merging puts the
+      # x86_64-linux and x86_64-windows payloads side by side in one tree
+      # under artifacts/metrofour.vst3/.
       - uses: actions/download-artifact@v7
         with:
-          pattern: metrofour-*.vst3.zip
+          pattern: metrofour-*
           path: artifacts
           merge-multiple: true
       - name: Prepare release assets (spaph-style names)
         shell: bash
         run: |
           find artifacts -type f | sort
-          mkdir -p release-assets
-          cp artifacts/metrofour-ubuntu-latest.vst3.zip release-assets/metrofour-linux-x86_64.vst3.zip
-          cp artifacts/metrofour-windows-latest.vst3.zip release-assets/metrofour-windows-x86_64.vst3.zip
+          python3 - <<'PYEOF'
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          src = Path("artifacts/metrofour.vst3")
+          out = Path("release-assets")
+          out.mkdir(exist_ok=True)
+          for platform, label in [("x86_64-linux", "linux"), ("x86_64-windows", "windows")]:
+              other = "x86_64-windows" if label == "linux" else "x86_64-linux"
+              stage = Path(f"stage-{label}")
+              if stage.exists():
+                  shutil.rmtree(stage)
+              shutil.copytree(src, stage / "metrofour.vst3")
+              shutil.rmtree(stage / "metrofour.vst3" / "Contents" / other)
+              asset = out / f"metrofour-{label}-x86_64.vst3.zip"
+              with zipfile.ZipFile(asset, "w", zipfile.ZIP_DEFLATED) as z:
+                  for p in sorted((stage / "metrofour.vst3").rglob("*")):
+                      if p.is_file():
+                          z.write(p, p.relative_to(stage))
+              print(f"{platform}: wrote {asset}")
+          PYEOF
           ls -l release-assets
       - name: Create draft GitHub Release
         env:

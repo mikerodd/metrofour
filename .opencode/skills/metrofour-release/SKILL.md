@@ -51,11 +51,15 @@ edit and publish it.
 
 - The release job has no checkout step, so its `gh` step needs
   `GH_REPO: ${{ github.repository }}` in env — do not remove it.
-- With `upload-artifact@v7` + `archive: false`, the artifact name becomes
-  the uploaded zip's filename, and a plain download lands in
-  `artifacts/<zip-name>/…` directories. The release job therefore
-  downloads with `pattern: metrofour-*.vst3.zip` + `merge-multiple: true`
-  so both zips sit directly under `artifacts/`. Keep these in sync.
+- Never pre-zip before `upload-artifact@v7`: with `archive: false` the
+  action unpacks zip inputs into the artifact, and `Compress-Archive`
+  backslash entries get mangled/truncated there (observed on the v0.1.0
+  run: `x86_64-windows\metrofour.dll` arrived as
+  `x86_64-win\metrofour.vst3`). Upload the bundle *directory* instead
+  (default archive mode); the release job downloads with
+  `merge-multiple: true` (both platforms merge under
+  `artifacts/metrofour.vst3/Contents/…`) and re-zips per platform with
+  Python `zipfile` (forward slashes guaranteed). Keep these in sync.
 - Re-running the workflow for a tag whose draft release already exists
   fails at `gh release create`. Edit the existing draft instead; if the
   assets themselves are wrong, delete the draft in the web UI and re-run.
