@@ -1,0 +1,68 @@
+name: Build
+
+env:
+  # Pinned so local builds and CI use the same compiler and Clippy lints.
+  RUST_TOOLCHAIN: "1.97.1"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb1-dev libx11-dev pkg-config
+      # Dependencies are vendored for local offline builds (gitignored), so
+      # the vendored-sources replacement in .cargo/config.toml must not
+      # apply in CI: rewrite the config to just the xtask alias and let
+      # cargo fetch from crates.io.
+      - name: Use crates.io instead of local vendored sources
+        shell: bash
+        run: |
+          printf '[alias]\nxtask = "run --package xtask --release --"\n' > .cargo/config.toml
+          cat .cargo/config.toml
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test -p metrofour
+      - name: Bundle VST3
+        run: cargo xtask bundle metrofour --release
+      # Zip the bundle directory first (as spaph's CI does): uploading the
+      # .vst3 directory directly would flatten its Contents/ layout.
+      - name: Package bundle (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          (cd target/bundled && zip -r "../../metrofour-${{ matrix.os }}.vst3.zip" metrofour.vst3)
+      - name: Package bundle (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          powershell -Command "Compress-Archive -Path 'target/bundled/metrofour.vst3' -DestinationPath 'metrofour-${{ matrix.os }}.vst3.zip' -Force"
+      # archive: false downloads the zip itself instead of wrapping it in another zip.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: metrofour-${{ matrix.os }}
+          path: metrofour-${{ matrix.os }}.vst3.zip
+          archive: false
+          if-no-files-found: error
