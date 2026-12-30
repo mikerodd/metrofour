@@ -7,6 +7,10 @@ env:
 on:
   push:
     branches: [main]
+    # Version tags (spaph convention: annotated vX.Y.Z, "Release vX.Y.Z")
+    # also build both OS bundles at the tagged commit; the release job
+    # below then publishes them as a draft GitHub Release.
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -66,3 +70,40 @@ jobs:
           path: metrofour-${{ matrix.os }}.vst3.zip
           archive: false
           if-no-files-found: error
+
+  # Tag pushes only: package the CI artifacts as a draft GitHub Release.
+  # Mirrors spaph's release shape (title = tag name, per-platform zip
+  # assets named <name>-<platform>.zip, not a prerelease) except the
+  # release starts as a draft with auto-generated notes for you to edit
+  # and publish, like spaph's hand-written notes.
+  release:
+    name: Release ${{ github.ref_name }}
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Prepare release assets (spaph-style names)
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp artifacts/metrofour-ubuntu-latest/metrofour-ubuntu-latest.vst3.zip release-assets/metrofour-linux-x86_64.vst3.zip
+          cp artifacts/metrofour-windows-latest/metrofour-windows-latest.vst3.zip release-assets/metrofour-windows-x86_64.vst3.zip
+          ls -l release-assets
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # No checkout in this job, so gh needs the repo spelled out.
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" \
+            --title "$TAG_NAME" \
+            --draft \
+            --generate-notes \
+            release-assets/metrofour-linux-x86_64.vst3.zip \
+            release-assets/metrofour-windows-x86_64.vst3.zip
