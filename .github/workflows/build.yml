@@ -84,15 +84,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      # merge-multiple: our upload-artifact@v7 + archive:false uploads take
+      # the zip filename as the artifact name, so without merging the
+      # download lands in artifacts/<zip-name>/… directories. Merging puts
+      # both zip files directly under artifacts/.
       - uses: actions/download-artifact@v7
         with:
+          pattern: metrofour-*.vst3.zip
           path: artifacts
+          merge-multiple: true
       - name: Prepare release assets (spaph-style names)
         shell: bash
         run: |
+          find artifacts -type f | sort
           mkdir -p release-assets
-          cp artifacts/metrofour-ubuntu-latest/metrofour-ubuntu-latest.vst3.zip release-assets/metrofour-linux-x86_64.vst3.zip
-          cp artifacts/metrofour-windows-latest/metrofour-windows-latest.vst3.zip release-assets/metrofour-windows-x86_64.vst3.zip
+          cp artifacts/metrofour-ubuntu-latest.vst3.zip release-assets/metrofour-linux-x86_64.vst3.zip
+          cp artifacts/metrofour-windows-latest.vst3.zip release-assets/metrofour-windows-x86_64.vst3.zip
           ls -l release-assets
       - name: Create draft GitHub Release
         env:
