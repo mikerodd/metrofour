@@ -64,8 +64,9 @@ cargo vendor vendor
 Cargo has no built-in VST3 bundle target: a plain `cargo build` produces
 only the raw shared library (`libmetrofour.so` / `metrofour.dll`). A
 `.vst3` is a bundle *directory* — that library under
-`Contents/x86_64-linux/` (or `Contents/x86_64-windows/` on Windows) plus a
-`moduleinfo.json` — and assembling it is the bundler's job. Hence the
+`Contents/x86_64-linux/` (or `Contents/x86_64-win/`, keeping the `.vst3`
+name, on Windows) plus a `moduleinfo.json` — and assembling it is the
+bundler's job. Hence the
 xtask command above: `cargo xtask bundle metrofour --release` builds the
 library and packages it into `target/bundled/metrofour.vst3` (our xtask
 wrapper also writes the `moduleinfo.json`). The alternative is nice-plug's

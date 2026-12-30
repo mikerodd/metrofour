@@ -53,13 +53,16 @@ edit and publish it.
   `GH_REPO: ${{ github.repository }}` in env — do not remove it.
 - Never pre-zip before `upload-artifact@v7`: with `archive: false` the
   action unpacks zip inputs into the artifact, and `Compress-Archive`
-  backslash entries get mangled/truncated there (observed on the v0.1.0
-  run: `x86_64-windows\metrofour.dll` arrived as
-  `x86_64-win\metrofour.vst3`). Upload the bundle *directory* instead
-  (default archive mode); the release job downloads with
-  `merge-multiple: true` (both platforms merge under
-  `artifacts/metrofour.vst3/Contents/…`) and re-zips per platform with
-  Python `zipfile` (forward slashes guaranteed). Keep these in sync.
+  backslash entries arrive as literal backslash filenames on Linux.
+  Upload the bundle *directory* instead (default archive mode); the
+  release job downloads with `merge-multiple: true` (both platforms merge
+  under `artifacts/metrofour.vst3/Contents/…`) and re-zips per platform
+  with Python `zipfile` (forward slashes guaranteed). Keep these in sync.
+- Windows bundle layout (Steinberg convention, as produced by
+  nice-plug-xtask): `Contents/x86_64-win/metrofour.vst3` — arch dir is
+  `x86_64-win` (not `x86_64-windows`) and the binary keeps the `.vst3`
+  name (not `.dll`). Linux: `Contents/x86_64-linux/metrofour.so`. The
+  prepare script's platform list must use these exact dir names.
 - Re-running the workflow for a tag whose draft release already exists
   fails at `gh release create`. Edit the existing draft instead; if the
   assets themselves are wrong, delete the draft in the web UI and re-run.

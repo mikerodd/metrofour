@@ -93,22 +93,37 @@ jobs:
           import zipfile
           from pathlib import Path
 
+          # VST3 arch folders: x86_64-linux (…/metrofour.so) and x86_64-win
+          # (…/metrofour.vst3 — the binary keeps the .vst3 name on Windows).
+          # Discover them from the merged tree instead of assuming paths.
           src = Path("artifacts/metrofour.vst3")
+          contents = src / "Contents"
+          arch_dirs = sorted(
+              p.name for p in contents.iterdir()
+              if p.is_dir() and p.name.startswith("x86_64-")
+          )
+          print(f"found arch dirs: {arch_dirs}")
+          expected = {"x86_64-linux": "linux", "x86_64-win": "windows"}
+          missing = [d for d in expected if d not in arch_dirs]
+          if missing:
+              raise SystemExit(f"missing arch dirs {missing} in {arch_dirs}")
           out = Path("release-assets")
           out.mkdir(exist_ok=True)
-          for platform, label in [("x86_64-linux", "linux"), ("x86_64-windows", "windows")]:
-              other = "x86_64-windows" if label == "linux" else "x86_64-linux"
+          for arch_dir, label in expected.items():
+              others = [d for d in arch_dirs if d != arch_dir]
               stage = Path(f"stage-{label}")
               if stage.exists():
                   shutil.rmtree(stage)
-              shutil.copytree(src, stage / "metrofour.vst3")
-              shutil.rmtree(stage / "metrofour.vst3" / "Contents" / other)
+              shutil.copytree(
+                  src, stage / "metrofour.vst3",
+                  ignore=shutil.ignore_patterns(*others),
+              )
               asset = out / f"metrofour-{label}-x86_64.vst3.zip"
               with zipfile.ZipFile(asset, "w", zipfile.ZIP_DEFLATED) as z:
                   for p in sorted((stage / "metrofour.vst3").rglob("*")):
                       if p.is_file():
                           z.write(p, p.relative_to(stage))
-              print(f"{platform}: wrote {asset}")
+              print(f"{arch_dir}: wrote {asset}")
           PYEOF
           ls -l release-assets
       - name: Create draft GitHub Release
